@@ -7,6 +7,9 @@ import cv2
 import numpy as np
 
 from ..pipeline_modules import *
+from ..processing.mrz_detector import detect_mrz_zone
+from ..processing.mrz_parser import mrz_to_dict, parse_mrz
+from ..processing.mrz_reader import read_mrz
 
 
 @dataclass(init=False)
@@ -164,11 +167,17 @@ class PipelineResults:
             return None
 
     @property
+    def mrz(self) -> Union[Dict, None]:
+        """Get MRZ recognition results, if available."""
+        return self.meta_results.get('MRZ')
+
+    @property
     def full_report(self) -> dict:
         """Returns full report in dict format"""
         summary_dict = {}
         summary_dict['DocType'] = self.doctype
         summary_dict['OCR'] = self.ocr
+        summary_dict['MRZ'] = self.mrz
         summary_dict['Quality'] = self.quality
         summary_dict['Timings'] = self.timings
         return summary_dict
@@ -229,6 +238,7 @@ class Pipeline:
                  find_text_fields=True,
                  check_quality=True,
                  low_quality=True,
+                 read_mrz=True,
                  docconf=0.5,
                  img_size=1500,
                  ) -> PipelineResults:
@@ -242,6 +252,7 @@ class Pipeline:
             find_text_fields: Whether to detect text fields.
             check_quality: Whether to check image quality.
             low_quality: Whether to process low quality images.
+            read_mrz: Whether to read MRZ for internal passports (2011+).
             docconf: Minimum doc confidence threshold.
             img_size: Resize image to this size for processing.
 
@@ -288,6 +299,11 @@ class Pipeline:
         if get_doc_borders:
             self._model_call(self._doc_detector, img)
             img = self.results.img_with_fixed_perspective
+
+        if read_mrz and doc_type.lower() == 'intpassport' and year == '2011':
+            mrz_img = img if img is not None else self.results.rotated_image
+            if mrz_img is not None:
+                self._model_call(self._mrz, mrz_img)
 
         # detecting fields
         if find_text_fields:
@@ -406,6 +422,36 @@ class Pipeline:
 
         self.results.meta_results = self.results.meta_results | result
 
+
+
+    def _mrz(self, img):
+        """Detect, OCR and parse MRZ zone on aligned document image."""
+        crop = detect_mrz_zone(img)
+        if crop is None:
+            self.results.meta_results['MRZ'] = {
+                'raw': None,
+                'raw_ocr': None,
+                'parsed': None,
+                'checksum_valid': False,
+                'errors': ['MRZ zone not found'],
+            }
+            return
+
+        read_result = read_mrz(crop, ocr_engine=self.ocr_en)
+        if read_result is None:
+            self.results.meta_results['MRZ'] = {
+                'raw': None,
+                'raw_ocr': None,
+                'parsed': None,
+                'checksum_valid': False,
+                'errors': ['Failed to split MRZ lines'],
+            }
+            return
+
+        parse_result = parse_mrz(read_result.lines)
+        mrz_payload = mrz_to_dict(parse_result)
+        mrz_payload['raw_ocr'] = read_result.raw_ocr
+        self.results.meta_results['MRZ'] = mrz_payload
 
 
     def _split_words(self, text_fields: dict, doc_type:str):

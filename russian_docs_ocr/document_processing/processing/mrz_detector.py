@@ -56,6 +56,10 @@ def detect_mrz_zone_with_bbox(
     if h < 20 or w < 20:
         return None
 
+    if h <= max(150, int(w * 0.2)):
+        crop = image
+        return MRZDetection(crop=crop, bbox=(0, 0, w, h), method="passthrough")
+
     roi_y0 = int(h * (1.0 - search_bottom_fraction))
     roi = image[roi_y0:, :]
 
