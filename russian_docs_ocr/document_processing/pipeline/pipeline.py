@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from ..pipeline_modules import *
+from ..processing.mrz_compare import apply_ocr_comparison
 from ..processing.mrz_detector import detect_mrz_zone
 from ..processing.mrz_parser import mrz_to_dict, parse_mrz
 from ..processing.mrz_reader import read_mrz
@@ -324,6 +325,8 @@ class Pipeline:
             if ocr and words_splitted:
                 self._model_call(self._ocr, words_splitted, doc_type)
 
+        self._finalize_mrz()
+
         return self.results
 
 
@@ -428,30 +431,45 @@ class Pipeline:
         """Detect, OCR and parse MRZ zone on aligned document image."""
         crop = detect_mrz_zone(img)
         if crop is None:
-            self.results.meta_results['MRZ'] = {
-                'raw': None,
-                'raw_ocr': None,
-                'parsed': None,
-                'checksum_valid': False,
-                'errors': ['MRZ zone not found'],
-            }
+            self.results.meta_results['MRZ'] = self._mrz_error_payload(
+                ['MRZ zone not found'],
+                status='not_found',
+            )
             return
 
         read_result = read_mrz(crop, ocr_engine=self.ocr_en)
         if read_result is None:
-            self.results.meta_results['MRZ'] = {
-                'raw': None,
-                'raw_ocr': None,
-                'parsed': None,
-                'checksum_valid': False,
-                'errors': ['Failed to split MRZ lines'],
-            }
+            self.results.meta_results['MRZ'] = self._mrz_error_payload(
+                ['Failed to split MRZ lines'],
+                status='read_failed',
+            )
             return
 
         parse_result = parse_mrz(read_result.lines)
         mrz_payload = mrz_to_dict(parse_result)
         mrz_payload['raw_ocr'] = read_result.raw_ocr
+        mrz_payload['status'] = 'ok' if parse_result.checksum_valid else 'checksum_invalid'
+        mrz_payload['mrz_ocr_match'] = False
+        mrz_payload['ocr_comparison'] = {}
         self.results.meta_results['MRZ'] = mrz_payload
+
+    def _mrz_error_payload(self, errors: list, *, status: str) -> dict:
+        return {
+            'raw': None,
+            'raw_ocr': None,
+            'parsed': None,
+            'checksum_valid': False,
+            'status': status,
+            'mrz_ocr_match': False,
+            'ocr_comparison': {},
+            'errors': errors,
+        }
+
+    def _finalize_mrz(self):
+        mrz = self.results.meta_results.get('MRZ')
+        if not mrz:
+            return
+        apply_ocr_comparison(mrz, self.results.meta_results.get('OCR'))
 
 
     def _split_words(self, text_fields: dict, doc_type:str):

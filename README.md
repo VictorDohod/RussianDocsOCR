@@ -129,6 +129,7 @@ Linux
 - `find_text_fields` - по умолчанию True. Определяет, нужно ли детектировать текстовые поля. Если принимает значение False, 
 то работа конвейера после детекции изображения не производится (нет OCR).
 - `ocr` - по умолчанию True. Определяет, нужно ли производить распознавание текста внутри найденных текстовых полей
+- `read_mrz` - по умолчанию True. Для `INTPASSPORT_2011` читать МЧЗ после выравнивания документа
 - `check_quality` - по умолчанию True. Определяет, нужно ли запускать модули проверки качества изображения (BLur, Glate, PrintSpoofing, LCDSpoofing)
 - `low_quality` - по умолчанию True. Определяет, нужно ли обрабатывать изображения с низким качеством (например, замечен Blue, Glare)
 - `docconf` - по умолчанию 0.5. Определяет граничное значение выдаваемое, ниже которого документы отклоняются, как низкого качества. Допустимые значения (0..1)
@@ -148,6 +149,7 @@ Linux
 - `@property def text_fields(self) -> Union[Tuple[list, list], None]:` - возваращает кортеж из координат и классов текстовых полей и лоскутов изображений
 - `@property def words_patches(self) -> Union[Dict, None]:` - возвращает словарь в котором ключем является название поля, 
 а значения лоскуты слов и их распознанный аналог (если проводился OCR)
+- `@property def mrz(self) -> Union[Dict, None]:` - результат чтения МЧЗ для внутреннего паспорта 2011+
 
 
 #### Пример:
@@ -157,7 +159,22 @@ from document_processing import Pipeline
 pipeline = Pipeline(model_format='OpenVINO', device='cpu')
 result = pipeline(img_path='img.jpg')
 print(result.ocr)
+print(result.mrz)
 ```
+
+### МЧЗ внутреннего паспорта РФ (с 2011 г.)
+
+Для документов типа `INTPASSPORT_2011` pipeline дополнительно читает машиночитаемую зону на 3-й странице:
+
+- детектор зоны: `processing/mrz_detector.py`
+- OCR строк: `processing/mrz_reader.py`
+- парсер формата PN: `processing/mrz_parser.py`
+- сверка с визуальным OCR: `processing/mrz_compare.py`
+
+Параметр `read_mrz=True` (по умолчанию) включает этап МЧЗ после выравнивания документа.
+Результат доступен в `result.mrz` и в `result.full_report["MRZ"]`.
+
+Подробности: [docs/MRZ_PLAN.md](docs/MRZ_PLAN.md), [docs/MRZ_RF_NORMATIVE.md](docs/MRZ_RF_NORMATIVE.md).
 
 ### Использование отдельных модулей библиотеки
 Возможно использование отдельных модулей библиотеки. 

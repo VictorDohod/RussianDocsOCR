@@ -74,3 +74,17 @@ class TestMRZIntegration:
         assert mrz["checksum_valid"] is True
         assert mrz["parsed"]["surname"] == "ИВАНОВ"
         assert "raw_ocr" in mrz
+        assert mrz["status"] == "ok"
+
+        pipeline.results.meta_results["OCR"] = {
+            "Licence_number": "4601123456",
+            "Birth_date": "09.05.1951",
+            "Issue_date": "20.06.2010",
+            "Issue_organisation_code": "770-120",
+        }
+        pipeline._finalize_mrz()
+        assert pipeline.results.mrz["mrz_ocr_match"] is True
+
+        pipeline.results.meta_results["OCR"]["Licence_number"] = "4699999999"
+        pipeline._finalize_mrz()
+        assert pipeline.results.mrz["mrz_ocr_match"] is False
