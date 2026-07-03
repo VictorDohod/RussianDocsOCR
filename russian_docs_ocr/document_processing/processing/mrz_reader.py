@@ -8,7 +8,12 @@ from typing import Callable, List, Optional, Protocol, Sequence, Tuple, Union
 import cv2
 import numpy as np
 
-from .mrz_parser import MRZ_LINE_COUNT, MRZ_LINE_LENGTH, _normalize_lower_line, normalize_mrz_line
+from .mrz_parser import (
+    MRZ_LINE_COUNT,
+    MRZ_LINE_LENGTH,
+    _normalize_lower_line,
+    normalize_mrz_line,
+)
 
 DEFAULT_LINE_CHUNKS = 4
 DEFAULT_LINE_GAP_RATIO = 0.15

@@ -9,6 +9,7 @@ import numpy as np
 from ..pipeline_modules import *
 from ..processing.mrz_compare import apply_ocr_comparison
 from ..processing.mrz_detector import detect_mrz_zone
+from ..processing.passport_result import build_passport_result
 from ..processing.mrz_parser import mrz_to_dict, parse_mrz
 from ..processing.mrz_reader import read_mrz
 
@@ -173,12 +174,18 @@ class PipelineResults:
         return self.meta_results.get('MRZ')
 
     @property
+    def result(self) -> Union[Dict, None]:
+        """Get merged passport fields with validation."""
+        return self.meta_results.get('Result')
+
+    @property
     def full_report(self) -> dict:
         """Returns full report in dict format"""
         summary_dict = {}
         summary_dict['DocType'] = self.doctype
         summary_dict['OCR'] = self.ocr
         summary_dict['MRZ'] = self.mrz
+        summary_dict['Result'] = self.result
         summary_dict['Quality'] = self.quality
         summary_dict['Timings'] = self.timings
         return summary_dict
@@ -326,6 +333,7 @@ class Pipeline:
                 self._model_call(self._ocr, words_splitted, doc_type)
 
         self._finalize_mrz()
+        self._build_result()
 
         return self.results
 
@@ -470,6 +478,18 @@ class Pipeline:
         if not mrz:
             return
         apply_ocr_comparison(mrz, self.results.meta_results.get('OCR'))
+
+    def _build_result(self):
+        doc_type = self.results.doctype or ""
+        if "intpassport" not in doc_type.lower():
+            return
+
+        passport_result = build_passport_result(
+            self.results.meta_results.get('MRZ'),
+            self.results.meta_results.get('OCR'),
+        )
+        if passport_result:
+            self.results.meta_results['Result'] = passport_result
 
 
     def _split_words(self, text_fields: dict, doc_type:str):

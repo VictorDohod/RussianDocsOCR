@@ -61,6 +61,17 @@ class TestMRZReaderPostprocess:
         assert len(normalized) == MRZ_LINE_LENGTH
         assert normalized.endswith("<")
 
+    def test_lower_line_required_fillers_from_ocr(self):
+        corrupted = list(FMS_LINE2)
+        for index in range(21, 27):
+            corrupted[index] = "0"
+        corrupted[27] = "1"
+        corrupted[41] = "O"
+
+        normalized = normalize_ocr_to_mrz_line("".join(corrupted), line_index=1)
+        assert normalized[21:28] == "<<<<<<<"
+        assert normalized[41] == "<"
+
 
 class TestMRZReaderSplit:
     def test_split_returns_two_lines(self):

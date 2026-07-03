@@ -105,8 +105,8 @@ class TestMRZParser:
         line2 = build_rf_line2("460", "123456", "1", "900101", "M", "100620", "770120")
         bad = line2[:21] + "X<<<<<" + line2[27:]
         result = parse_rf_passport_mrz([build_rf_line1(), bad])
-        assert result.checksum_valid is False
-        assert any("22–27" in err for err in result.errors)
+        assert result.raw[1][21:28] == "<<<<<<<"
+        assert result.checksum_valid is True
 
     def test_invalid_checksum(self):
         line2 = build_rf_line2("460", "123456", "1", "900101", "M", "100620", "770120")
@@ -120,3 +120,23 @@ class TestMRZParser:
     def test_normalize_padding(self):
         short = "PNRUSIVANOV<<IVAN"
         assert len(normalize_mrz_line(short)) == MRZ_LINE_LENGTH
+
+    def test_enforce_lower_required_fillers(self):
+        corrupted = list("4601234561RUS5105092M<<<<<<1100620770120<34")
+        for index in range(21, 27):
+            corrupted[index] = "0"
+        corrupted[27] = "1"
+        corrupted[41] = "O"
+
+        from russian_docs_ocr.document_processing.processing.mrz_parser import enforce_required_fillers
+
+        fixed = enforce_required_fillers("".join(corrupted), upper=False)
+        assert fixed[21:28] == "<<<<<<<"
+        assert fixed[41] == "<"
+
+    def test_enforce_upper_trailing_fillers(self):
+        from russian_docs_ocr.document_processing.processing.mrz_parser import enforce_required_fillers
+
+        line = "PNRUSIVANOV<<IVAN<SERGEEVICH" + "0" * 16
+        fixed = enforce_required_fillers(line, upper=True)
+        assert fixed[28:] == "<" * 16

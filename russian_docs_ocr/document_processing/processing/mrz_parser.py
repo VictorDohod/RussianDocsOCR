@@ -30,6 +30,12 @@ OPTIONAL_ISSUE_DATE = (30, 35)
 OPTIONAL_DEPT_CODE = (36, 41)
 OPTIONAL_FILLER = 42
 
+# Позиции (1-based), где по таблице № 2 обязан стоять знак-заполнитель «<»
+LOWER_REQUIRED_FILLER_POSITIONS = frozenset(range(22, 29)) | {OPTIONAL_FILLER}
+
+# Типичные ошибки OCR вместо «<» в зоне заполнителей верхней строки
+_UPPER_FILLER_MISREADS = set("0OQDIl1.:;|'\"%")
+
 # Таблица «модернизированный клер» (латиница → кириллица)
 _CLER_REVERSE: Dict[str, str] = {
     "A": "А",
@@ -127,9 +133,31 @@ def _clean_mrz_line(line: str) -> str:
 
 def normalize_mrz_line(line: str) -> str:
     normalized = _clean_mrz_line(line)
+    normalized = enforce_required_fillers(normalized, upper=True)
     if len(normalized) < MRZ_LINE_LENGTH:
         normalized = normalized.ljust(MRZ_LINE_LENGTH, "<")
     return normalized[:MRZ_LINE_LENGTH]
+
+
+def enforce_required_fillers(line: str, *, upper: bool) -> str:
+    """Заменяет символы на «<» в позициях, где по НПА обязан быть заполнитель."""
+    padded = line.ljust(MRZ_LINE_LENGTH, "<")[:MRZ_LINE_LENGTH]
+    chars = list(padded)
+
+    if upper:
+        for index in range(MRZ_LINE_LENGTH - 1, 4, -1):
+            char = chars[index]
+            if char == "<":
+                continue
+            if char in _UPPER_FILLER_MISREADS:
+                chars[index] = "<"
+                continue
+            break
+        return "".join(chars)
+
+    for position in LOWER_REQUIRED_FILLER_POSITIONS:
+        chars[position - 1] = "<"
+    return "".join(chars)
 
 
 def _normalize_lower_line(line: str) -> str:
@@ -146,7 +174,8 @@ def _normalize_lower_line(line: str) -> str:
 
     if len(line) < MRZ_LINE_LENGTH:
         line = line.ljust(MRZ_LINE_LENGTH, "<")
-    return line[:MRZ_LINE_LENGTH]
+    line = line[:MRZ_LINE_LENGTH]
+    return enforce_required_fillers(line, upper=False)
 
 
 def normalize_mrz_lines(lines: Sequence[str]) -> List[str]:
